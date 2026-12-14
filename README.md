@@ -1,12 +1,12 @@
 # Bigger Compras
 
-Plataforma móvil para preparar pedidos de una cafetería a sus proveedores. La portada pública mantiene la cafetería, su carta y animaciones. La gestión de proveedores está en `/compras`, con acceso mediante una cuenta.
+Plataforma móvil para preparar pedidos de una cafetería a sus proveedores. La portada pública presenta la cafetería, su carta fotográfica, ubicación, horarios referenciales y contacto laboral; no tiene carrito ni checkout. La gestión de proveedores está en `/compras`, con acceso mediante una cuenta.
 
 ## Alcance implementado
 
 - Registro, edición, archivo y reactivación de proveedores y productos.
 - Catálogo por proveedor con presentación y unidad de compra. Cajas, paquetes y botellas aceptan enteros; kilos y litros admiten hasta tres decimales.
-- Preparación en tres pasos: proveedor, productos/cantidades y revisión del mensaje.
+- Preparación en cuatro pasos y ventanas: proveedor, productos/costos, confirmación guardada y envío. Mis compras está separado de Nuevo pedido.
 - Borradores recuperables, historial, repetición como un pedido nuevo y copias históricas de nombres y presentaciones.
 - Mensajes para copiar o abrir en WhatsApp. El encargado presiona Enviar en WhatsApp. La plataforma solo registra una confirmación manual, nunca infiere entrega o envío por abrir un enlace.
 - PWA con iconos, manifiesto, entrada breve animada, navegación móvil y preferencia de movimiento reducido.
@@ -28,7 +28,7 @@ npm run build
 
 ## Demostración y espacio conectado
 
-Sin configuración completa de Supabase y Firebase se abre una **demostración local claramente identificada**. Incluye proveedores ficticios sin teléfono. Los cambios e historial se guardan en este navegador (`localStorage`), no hay cuentas privadas ni sincronización. La opción Mi espacio permite exportar una copia JSON. No ingreses datos privados en un dispositivo compartido.
+Sin configuración completa de Supabase y Firebase no se permite entrar a pedidos. El modo demostración ya no tiene una entrada pública. Las preparaciones sin terminar se guardan por usuario en este dispositivo y también pueden guardarse como pendientes en la nube.
 
 El proyecto conectado es **Bigger Compras**, referencia `usvxhrijwupttqoecvsi`, en São Paulo (`sa-east-1`), plan gratuito. Las migraciones de `supabase/migrations` ya están aplicadas en ese proyecto y sus versiones coinciden con el historial remoto. No vuelvas a ejecutar la creación de tablas manualmente sobre él.
 
@@ -56,7 +56,7 @@ Para un proyecto nuevo: aplicar migraciones en orden; crear el espacio y su admi
 
 ### Cafetería pública
 
-`/` muestra la carta y las animaciones 3D anteriores. Su navegación incluye **Acceso del personal**. El carrito sigue permitiendo preparar productos, pero los pagos Webpay están explícitamente deshabilitados: la implementación anterior guardaba transacciones en un archivo local, inadecuado para Vercel. No se presenta como una tienda con pagos operativos. Compras a proveedores no utiliza Webpay.
+`/` es una landing con carta, fotografías referenciales, presentación del local, dirección, horario referencial y Trabaja con nosotros. No hay carrito ni venta en línea. Los modelos 3D permanecen como detalle opcional de los productos. El teléfono público es +56 9 6393 4735; el teléfono de prueba de la integración es distinto: +56 9 3860 4638. La historia mostrada describe la propuesta actual; no se inventan fechas de fundación ni antecedentes no confirmados.
 
 ## Datos y permisos
 
@@ -75,3 +75,18 @@ Abre la aplicación mediante HTTPS. En Chrome compatible puede ofrecer instalaci
 ## Diseño
 
 Componentes propios con iconos de Lucide. Referencias revisadas: Animate UI, Uiverse, ForgeUI, Uilora, Vengeance UI y 60fps.design. No se copiaron componentes premium ni se crearon cuentas para estas referencias. La entrada animada y las microinteracciones se implementan con CSS para evitar peso innecesario.
+
+## Administración de compras y facturas
+
+- Precio neto por presentación en CLP, obligatorio para confirmar un pedido. Las copias históricas no cambian al editar el catálogo.
+- Redondeo por línea a pesos, subtotal neto de productos, despacho neto (o incluido), IVA 19% o exento y total con IVA. El despacho adicional participa en la base del IVA seleccionado. Confirmar con el documento del proveedor cualquier tratamiento tributario especial.
+- Pendiente por hacer (incluso nota sin productos), pendiente de envío, realizado con fecha y recepcionado con fecha. La recepción no puede preceder a la realización ni estar en el futuro, según America/Santiago.
+- Comparación de precios netos entre proveedores para igual nombre, presentación y unidad; comparación con el último precio de compra. No se convierten envases de distinto tamaño ni se compara un kilo con una caja.
+- Facturas PDF/JPG/PNG hasta 10 MB en bucket privado `purchase-invoices`; se vinculan con pedido, número, fecha y total facturado. URLs firmadas con vigencia de 60 segundos. Diferencia entre total facturado y estimación del pedido visible.
+- Las migraciones son aditivas. Los precios históricos desconocidos se mantienen como NULL: no se inventan precios ni se aplican valores actuales a pedidos antiguos.
+
+## WhatsApp y n8n
+
+Ver [configuración de n8n](docs/whatsapp-n8n.md) y el [flujo importable](integrations/n8n/bigger-whatsapp.json). El destino de pruebas está configurado en `lib/purchasing/whatsapp.mjs`. La prueba manual funciona con WhatsApp normal del destinatario. La automatización necesita una instancia n8n y un remitente WhatsApp Business Cloud; el flujo se entrega inactivo y no contiene credenciales. La app conserva el envío manual cuando n8n no está configurado.
+
+No se habilita un cron artificial para prometer que Supabase Free nunca se pausará. Una organización Pro evita la pausa por inactividad; no se ha cambiado el plan gratuito ni contratado servicios de pago.

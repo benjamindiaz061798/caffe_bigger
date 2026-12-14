@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import OrderTotals from "./OrderTotals";
+import { money } from "../../lib/purchasing/domain.mjs";
 import {
   createOrderSnapshot,
   unitLabel,
@@ -66,8 +68,16 @@ export default function OrderBuilder({
     draft_id: wizard.draft_id,
     status: "prepared",
     request_id: wizard.request_id,
+    shipping_included: !!wizard.shipping_included,
+    shipping_cost: Number(wizard.shipping_cost || 0),
+    tax_rate: Number(wizard.tax_rate ?? 19),
   };
   let preview;
+  let pendingValid = false;
+  try {
+    createOrderSnapshot(data, { ...input, status: "draft" });
+    pendingValid = true;
+  } catch {}
   try {
     preview = { ...createOrderSnapshot(data, input), order_number: null };
   } catch {}
@@ -105,6 +115,13 @@ export default function OrderBuilder({
   async function save(status) {
     setError("");
     try {
+      if (
+        status === "prepared" &&
+        preview?.items.some((i) => i.unit_price == null)
+      )
+        throw new Error(
+          "Completa los precios del catálogo antes de confirmar o guarda como pendiente.",
+        );
       await onSave({ ...input, status });
     } catch (e) {
       setError(e.message);
@@ -131,7 +148,12 @@ export default function OrderBuilder({
         </span>
       </div>
       <ol className="stepper">
-        {["Proveedor", "Productos", "Revisión"].map((label, i) => (
+        {[
+          "Proveedor",
+          "Productos y costos",
+          "Confirmar y guardar",
+          "Enviar",
+        ].map((label, i) => (
           <li
             key={label}
             className={
@@ -139,13 +161,13 @@ export default function OrderBuilder({
             }
           >
             <button
-              disabled={step < i + 1}
+              disabled={busy || i + 1 > step || i === 3}
               onClick={() => update({ step: i + 1 })}
             >
               <span>{step > i + 1 ? <Check size={14} /> : i + 1}</span>
               {label}
             </button>
-            {i < 2 && <i />}
+            {i < 3 && <i />}
           </li>
         ))}
       </ol>
@@ -303,7 +325,12 @@ export default function OrderBuilder({
                   </span>
                   <div className="pick-product-name">
                     <h3>{p.name}</h3>
-                    <p>{p.presentation}</p>
+                    <p>
+                      {p.presentation} ·{" "}
+                      {p.unit_price == null
+                        ? "Precio por completar"
+                        : `${money(p.unit_price)} neto`}
+                    </p>
                     <span>
                       Se pide por {p.unit}
                       {p.allow_decimal ? " · admite decimales" : ""}
@@ -383,6 +410,57 @@ export default function OrderBuilder({
           )}
         </section>
       )}
+      {step === 2 && (
+        <fieldset className="purchase-costs">
+          <legend>Costos del pedido</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!wizard.shipping_included}
+              onChange={(e) =>
+                update({
+                  shipping_included: e.target.checked,
+                  shipping_cost: e.target.checked ? 0 : wizard.shipping_cost,
+                })
+              }
+            />{" "}
+            Despacho incluido en el precio
+          </label>
+          {!wizard.shipping_included && (
+            <label>
+              Costo neto de despacho · CLP
+              <input
+                type="number"
+                min="0"
+                max="100000000"
+                step="1"
+                value={wizard.shipping_cost ?? 0}
+                onChange={(e) => update({ shipping_cost: e.target.value })}
+              />
+            </label>
+          )}
+          <label>
+            Impuesto
+            <select
+              value={wizard.tax_rate ?? 19}
+              onChange={(e) => update({ tax_rate: Number(e.target.value) })}
+            >
+              <option value={19}>IVA 19%</option>
+              <option value={0}>Exento</option>
+            </select>
+          </label>
+          <label>
+            Nota pendiente{" "}
+            <textarea
+              maxLength={1000}
+              rows={3}
+              value={wizard.note || ""}
+              onChange={(e) => update({ note: e.target.value })}
+              placeholder="Ej. Confirmar cantidades mañana. Puedes guardar esta nota sin productos."
+            />
+          </label>
+        </fieldset>
+      )}
       {step === 3 && preview && (
         <div className="review-grid">
           <section className="builder-panel review-panel">
@@ -417,6 +495,7 @@ export default function OrderBuilder({
                 </div>
               ))}
             </div>
+            <OrderTotals order={preview} />
             <label className="note-field">
               Observaciones del pedido <span>Opcional</span>
               <textarea
@@ -430,8 +509,9 @@ export default function OrderBuilder({
             <div className="info-box">
               <ClipboardList size={19} />
               <p>
-                Al preparar el mensaje se guardará este pedido en el historial.
-                Abrir WhatsApp no lo marca como enviado.
+                Al confirmar se guardará el pedido en Mis compras. Después
+                podrás enviarlo en el paso 4. Abrir WhatsApp no lo marca como
+                realizado.
               </p>
             </div>
           </section>
@@ -482,14 +562,17 @@ export default function OrderBuilder({
             </Button>
             <Button
               variant="outline"
-              disabled={!valid}
+              disabled={!pendingValid}
               busy={busy}
               onClick={() => save("draft")}
             >
-              Guardar borrador
+              Guardar pendiente por hacer
             </Button>
             {step === 2 ? (
-              <Button disabled={!valid} onClick={() => update({ step: 3 })}>
+              <Button
+                disabled={!valid || !preview}
+                onClick={() => update({ step: 3 })}
+              >
                 Revisar pedido
                 <ChevronRight size={16} />
               </Button>
@@ -500,7 +583,7 @@ export default function OrderBuilder({
                 onClick={() => save("prepared")}
               >
                 <MessageCircle size={18} />
-                Preparar mensaje
+                Confirmar y guardar pedido
               </Button>
             )}
           </div>

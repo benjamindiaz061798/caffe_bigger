@@ -61,7 +61,7 @@ test("PostgreSQL migration, atomic purchases and workspace isolation", async (t)
     const product = (
       await asUser(A, () =>
         db.query(
-          "insert into public.products(workspace_id,supplier_id,name,presentation,unit) values($1,$2,'Agua','Caja de 6 botellas de 1,5 L','caja') returning id",
+          "insert into public.products(workspace_id,supplier_id,name,presentation,unit,unit_price) values($1,$2,'Agua','Caja de 6 botellas de 1,5 L','caja',5000) returning id",
           [workspaceA, supplier],
         ),
       )
@@ -69,7 +69,7 @@ test("PostgreSQL migration, atomic purchases and workspace isolation", async (t)
     const otherProduct = (
       await asUser(A, () =>
         db.query(
-          "insert into public.products(workspace_id,supplier_id,name,presentation,unit) values($1,$2,'Otro','Bolsa de 1 kg','bolsa') returning id",
+          "insert into public.products(workspace_id,supplier_id,name,presentation,unit,unit_price) values($1,$2,'Otro','Bolsa de 1 kg','bolsa',5000) returning id",
           [workspaceA, supplier2],
         ),
       )
@@ -87,6 +87,203 @@ test("PostgreSQL migration, atomic purchases and workspace isolation", async (t)
           ],
         ),
       );
+    await t.test(
+      "priced orders validate missing prices, preserve costs, prevent duplicate sends and receive safely",
+      async () => {
+        const priced = (user, request, extra = {}) =>
+          asUser(user, () =>
+            db.query(
+              "select public.save_priced_purchase_order($1,$2::jsonb,'',null,true,$3,false,1000,19) as id",
+              [
+                supplier,
+                JSON.stringify([{ product_id: product, quantity: 2 }]),
+                request,
+              ],
+            ),
+          );
+        await asUser(A, () =>
+          db.query("update public.products set unit_price=null where id=$1", [
+            product,
+          ]),
+        );
+        await assert.rejects(() =>
+          priced(A, "12121212-1212-4212-8212-121212121212"),
+        );
+        await asUser(A, () =>
+          db.query("update public.products set unit_price=5000 where id=$1", [
+            product,
+          ]),
+        );
+        const id = (await priced(A, "13131313-1313-4313-8313-131313131313"))
+          .rows[0].id;
+        assert.equal(
+          (await priced(A, "13131313-1313-4313-8313-131313131313")).rows[0].id,
+          id,
+        );
+        let o = (
+          await asUser(A, () =>
+            db.query("select * from public.purchase_orders where id=$1", [id]),
+          )
+        ).rows[0];
+        assert.equal(Number(o.total), 13090);
+        assert.equal(Number(o.subtotal), 10000);
+        assert.equal(Number(o.tax_amount), 2090);
+        await asUser(A, () =>
+          db.query("update public.products set unit_price=6000 where id=$1", [
+            product,
+          ]),
+        );
+        assert.equal(
+          Number(
+            (
+              await asUser(A, () =>
+                db.query(
+                  "select unit_price from public.purchase_order_items where order_id=$1",
+                  [id],
+                ),
+              )
+            ).rows[0].unit_price,
+          ),
+          5000,
+        );
+        await assert.rejects(() =>
+          asUser(B, () =>
+            db.query("select public.claim_purchase_dispatch($1,true)", [id]),
+          ),
+        );
+        await asUser(A, () =>
+          db.query("select public.claim_purchase_dispatch($1,true)", [id]),
+        );
+        await assert.rejects(() =>
+          asUser(A, () =>
+            db.query("select public.claim_purchase_dispatch($1,true)", [id]),
+          ),
+        );
+        await assert.rejects(() =>
+          asUser(A, () =>
+            db.query(
+              "select public.finish_purchase_dispatch($1,true,'wamid.forged')",
+              [id],
+            ),
+          ),
+        );
+        await db.query(
+          "select public.finish_purchase_dispatch($1,true,'wamid.test')",
+          [id],
+        );
+        assert.equal(
+          (
+            await asUser(A, () =>
+              db.query(
+                "select status from public.purchase_orders where id=$1",
+                [id],
+              ),
+            )
+          ).rows[0].status,
+          "prepared",
+        );
+        await assert.rejects(() =>
+          asUser(A, () =>
+            db.query("select public.receive_purchase_order($1,current_date)", [
+              id,
+            ]),
+          ),
+        );
+        await asUser(A, () =>
+          db.query("select public.confirm_purchase_order($1)", [id]),
+        );
+        await assert.rejects(() =>
+          asUser(B, () =>
+            db.query("select public.receive_purchase_order($1,current_date)", [
+              id,
+            ]),
+          ),
+        );
+        await assert.rejects(() =>
+          asUser(A, () =>
+            db.query(
+              "select public.receive_purchase_order($1,current_date+1)",
+              [id],
+            ),
+          ),
+        );
+        await asUser(A, () =>
+          db.query(
+            "select public.receive_purchase_order($1,(now() at time zone 'America/Santiago')::date)",
+            [id],
+          ),
+        );
+        assert.equal(
+          (
+            await asUser(A, () =>
+              db.query(
+                "select status from public.purchase_orders where id=$1",
+                [id],
+              ),
+            )
+          ).rows[0].status,
+          "received",
+        );
+        const invoiceSQL =
+          "insert into public.purchase_invoices(workspace_id,order_id,invoice_number,issued_on,amount,object_path,file_name) values($1,$2,'F-1',(now() at time zone 'America/Santiago')::date,13090,$3,'factura.pdf')";
+        await assert.rejects(() =>
+          asUser(B, () =>
+            db.query(invoiceSQL, [
+              workspaceA,
+              id,
+              `${workspaceA}/${id}/outside.pdf`,
+            ]),
+          ),
+        );
+        await asUser(A, () =>
+          db.query(invoiceSQL, [
+            workspaceA,
+            id,
+            `${workspaceA}/${id}/invoice.pdf`,
+          ]),
+        );
+        assert.equal(
+          (
+            await asUser(B, () =>
+              db.query("select * from public.purchase_invoices"),
+            )
+          ).rows.length,
+          0,
+        );
+        const note = (
+          await asUser(A, () =>
+            db.query(
+              "select public.save_priced_purchase_order($1,'[]'::jsonb,'Confirmar cantidades mañana',null,false) as id",
+              [supplier],
+            ),
+          )
+        ).rows[0].id;
+        assert.equal(
+          (
+            await asUser(A, () =>
+              db.query(
+                "select status from public.purchase_orders where id=$1",
+                [note],
+              ),
+            )
+          ).rows[0].status,
+          "draft",
+        );
+        await assert.rejects(() =>
+          asUser(A, () =>
+            db.query(
+              "select public.save_priced_purchase_order($1,'[]'::jsonb,'',null,false)",
+              [supplier],
+            ),
+          ),
+        );
+        await asUser(A, () =>
+          db.query("update public.products set unit_price=5000 where id=$1", [
+            product,
+          ]),
+        );
+      },
+    );
     await t.test(
       "only explicitly authorized emails can create an Auth account",
       async () => {

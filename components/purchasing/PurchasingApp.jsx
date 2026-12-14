@@ -8,6 +8,7 @@ import {
   cloudArchiveEntity,
   cloudSaveOrder,
   cloudConfirmOrder,
+  cloudReceiveOrder,
 } from "../../lib/purchasing/cloud";
 import {
   createOrderSnapshot,
@@ -81,6 +82,7 @@ export default function PurchasingApp() {
   const [mode, setMode] = useState(null),
     [data, setData] = useState(emptyData),
     [workspace, setWorkspace] = useState(null),
+    [invoices, setInvoices] = useState([]),
     [user, setUser] = useState(null),
     [memberRole, setMemberRole] = useState(null),
     [page, setPage] = useState("orders"),
@@ -125,6 +127,7 @@ export default function PurchasingApp() {
         setData(emptyData());
         return;
       }
+      setInvoices(result.invoices || []);
       setWorkspace(result.workspace);
       setData({
         suppliers: result.suppliers,
@@ -173,7 +176,7 @@ export default function PurchasingApp() {
           setModal(null);
         }
       });
-    } else enterDemo();
+    } else setMode("login");
     function prompt(event) {
       event.preventDefault();
       setInstallPrompt(event);
@@ -221,6 +224,7 @@ export default function PurchasingApp() {
   }, [wizard, mode, user?.id]);
   async function refresh() {
     const result = await loadWorkspace();
+    setInvoices(result.invoices || []);
     if (result.setup) throw new Error("El espacio no está disponible.");
     setData({
       suppliers: result.suppliers,
@@ -307,14 +311,14 @@ export default function PurchasingApp() {
     }
   }
   function startOrder(supplierId) {
-    if (
-      wizard &&
-      Object.keys(wizard.quantities || {}).length &&
-      !window.confirm(
-        "Hay una preparación sin terminar en este navegador. ¿Reemplazarla por un pedido nuevo?",
-      )
-    )
+    if (wizard) {
+      setPage("new");
+      notify(
+        "Retoma la preparación actual. Guárdala como pendiente antes de iniciar otra.",
+        "info",
+      );
       return;
+    }
     setWizard({
       request_id: crypto.randomUUID(),
       supplier_id: supplierId || "",
@@ -328,13 +332,16 @@ export default function PurchasingApp() {
   function repeat(order, editing = false) {
     try {
       const result = repeatOrder(order, data);
-      if (
-        wizard &&
-        Object.keys(wizard.quantities || {}).length &&
-        !window.confirm("¿Reemplazar la preparación actual por este pedido?")
-      )
+      if (wizard) {
+        notify("Primero guarda o termina la preparación actual.", "info");
+        setPage("new");
+        setModal(null);
         return;
+      }
       setWizard({
+        shipping_included: order.shipping_included,
+        shipping_cost: order.shipping_cost,
+        tax_rate: order.tax_rate,
         request_id: crypto.randomUUID(),
         supplier_id: result.supplier_id,
         quantities: Object.fromEntries(
@@ -414,7 +421,7 @@ export default function PurchasingApp() {
           ),
         });
       }
-      notify("Tu confirmación de envío quedó registrada.");
+      notify("Pedido registrado como realizado.");
     } catch (e) {
       notify(errorText(e), "error");
     } finally {
@@ -428,6 +435,19 @@ export default function PurchasingApp() {
       if (choice.outcome === "accepted") setInstalled(true);
       setInstallPrompt(null);
     } else setModal({ type: "install" });
+  }
+  async function receiveOrder(id, date) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await cloudReceiveOrder(id, date);
+      await refresh();
+      notify("Recepción registrada.");
+    } catch (e) {
+      notify(errorText(e), "error");
+    } finally {
+      setBusy(false);
+    }
   }
   async function logout() {
     if (mode === "cloud") {
@@ -512,26 +532,22 @@ export default function PurchasingApp() {
             <span className="nav-label">ORGANIZACIÓN</span>
             <nav aria-label="Navegación de compras">
               {[
-                ["orders", "Pedidos", ClipboardList],
+                ["orders", "Mis compras", ClipboardList],
+                ["new", "Nuevo pedido", Plus],
                 ["suppliers", "Proveedores", Truck],
                 ["products", "Productos", Package],
               ].map(([key, label, Icon]) => (
                 <button
                   key={key}
                   onClick={() => {
-                    setPage(key);
+                    if (key === "new") {
+                      if (wizard) setPage("new");
+                      else startOrder();
+                    } else setPage(key);
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
-                  className={
-                    page === key || (key === "orders" && page === "new")
-                      ? "active"
-                      : ""
-                  }
-                  aria-current={
-                    page === key || (key === "orders" && page === "new")
-                      ? "page"
-                      : undefined
-                  }
+                  className={page === key ? "active" : ""}
+                  aria-current={page === key ? "page" : undefined}
                 >
                   <Icon size={20} strokeWidth={1.7} />
                   <span>{label}</span>
@@ -603,7 +619,7 @@ export default function PurchasingApp() {
                 <b>
                   {
                     {
-                      orders: "Pedidos",
+                      orders: "Mis compras",
                       suppliers: "Proveedores",
                       products: "Productos",
                       new: "Nuevo pedido",
@@ -677,16 +693,27 @@ export default function PurchasingApp() {
                   onSupplier={() => setModal({ type: "supplier" })}
                 />
               )}{" "}
-              {page === "new" && wizard && (
-                <OrderBuilder
-                  data={data}
-                  wizard={wizard}
-                  onChange={setWizard}
-                  onSave={saveOrder}
-                  onCancel={() => setPage("orders")}
-                  onNewSupplier={() => setModal({ type: "supplier" })}
-                  busy={busy}
-                />
+              {page === "new" && wizard && !modal && (
+                <Dialog
+                  title={`Nuevo pedido · paso ${wizard.step || 1} de 4`}
+                  eyebrow="PREPARACIÓN DEL PEDIDO"
+                  wide
+                  onClose={() => {
+                    if (!busy) setPage("orders");
+                  }}
+                >
+                  <div className="order-builder-window">
+                    <OrderBuilder
+                      data={data}
+                      wizard={wizard}
+                      onChange={setWizard}
+                      onSave={saveOrder}
+                      onCancel={() => setPage("orders")}
+                      onNewSupplier={() => setModal({ type: "supplier" })}
+                      busy={busy}
+                    />
+                  </div>
+                </Dialog>
               )}
             </main>
             <footer className="app-footer">
@@ -698,19 +725,19 @@ export default function PurchasingApp() {
           </div>
           <nav className="mobile-nav" aria-label="Navegación móvil">
             {[
-              ["orders", "Pedidos", ClipboardList],
+              ["orders", "Mis compras", ClipboardList],
+              ["new", "Nuevo pedido", Plus],
               ["suppliers", "Proveedores", Truck],
               ["products", "Productos", Package],
             ].map(([key, label, Icon]) => (
               <button
                 key={key}
-                className={
-                  page === key || (key === "orders" && page === "new")
-                    ? "active"
-                    : ""
-                }
+                className={page === key ? "active" : ""}
                 onClick={() => {
-                  setPage(key);
+                  if (key === "new") {
+                    if (wizard) setPage("new");
+                    else startOrder();
+                  } else setPage(key);
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               >
@@ -779,6 +806,9 @@ export default function PurchasingApp() {
             onRepeat={repeat}
             onContinue={(o) => repeat(o, true)}
             onConfirm={confirmOrder}
+            onReceive={receiveOrder}
+            invoices={invoices.filter((i) => i.order_id === currentOrder.id)}
+            onSaved={refresh}
             onEditSupplier={(item) => setModal({ type: "supplier", item })}
             onNotice={(text) => notify(text, "info")}
             busy={busy}

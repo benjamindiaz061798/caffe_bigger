@@ -1,75 +1,181 @@
-'use client'
-import { useEffect, useState } from 'react'
-import dynamic from 'next/dynamic'
-import Menu from '../../components/Menu'
-import Cart from '../../components/Cart'
-import { Bag, Arrow, Brand, money } from '../../components/ui'
-import { resolveLine } from '../../components/products'
-import { addCartItem } from '../../lib/cart.mjs'
-const Hero = dynamic(() => import('../../components/Hero'), { ssr: false, loading: () => <div className="scene-loading">Preparando tu pausa…</div> })
-const Tart = dynamic(() => import('../../components/Tart'), { ssr: false })
-
+import Menu from "../../components/Menu";
+import { Brand, Arrow } from "../../components/ui";
+const map =
+  "https://www.google.com/maps/search/?api=1&query=Carmen+752+Curic%C3%B3+Chile";
+const contact = "https://wa.me/56963934735";
 export default function Page() {
-  const [cart, setCart] = useState([])
-  const [ready, setReady] = useState(false)
-  const [cartOpen, setCartOpen] = useState(false)
-  const [notice, setNotice] = useState('')
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('bigger-cart') || '[]')
-      if (Array.isArray(saved)) setCart(saved.flatMap(item => { try { const line = resolveLine(item); return [{id:line.id,key:line.key,options:line.options,quantity:line.quantity}] } catch { return [] } }))
-    } catch {}
-    setReady(true)
-  }, [])
-  useEffect(() => { if (ready) { try { localStorage.setItem('bigger-cart', JSON.stringify(cart)) } catch {} } }, [cart, ready])
-  useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 2800); return () => clearTimeout(timer) }, [notice])
-  const count = cart.reduce((n, item) => n + item.quantity, 0)
-  const total = cart.reduce((sum,item) => sum + resolveLine(item).amount,0)
-  function add(product, options = {}, quantity = 1) {
-    try {
-      setCart(addCartItem(cart,{id:product.id,options,quantity}))
-      setNotice(`${quantity} × ${product.name} agregado al carrito`)
-      return true
-    } catch(error) { setNotice(error.message); return false }
-  }
-  return <>
-    <a className="skip-link" href="#carta">Saltar a la carta</a>
-    <div className="announcement">Una buena pausa empieza con un buen café. <span>Conoce Caffe Bigger <Arrow /></span></div>
-    <header className="header">
-      <a href="#inicio" aria-label="Caffe Bigger, inicio"><Brand /></a>
-      <nav aria-label="Navegación principal"><a href="#carta">Nuestra carta</a><a href="#ingredientes">Por dentro</a><a href="#experiencia">La experiencia</a><a href="/compras" className="staff-entry">Acceso del personal</a></nav>
-      <button className="bag-button" aria-haspopup="dialog" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}><Bag /><span>Carrito</span><b>{count}</b></button>
-    </header>
-    <main>
-      <section className="hero-scroll" id="inicio"><div className="hero hero-sticky">
-        <div className="hero-copy">
-          <div className="eyebrow"><span className="small-line" /> COFFEE & SANDWICH</div>
-          <h1>Tu pausa.<br />Un poquito<br /><em>más grande.</em></h1>
-          <p>Café, algo rico y ese momento que es solo tuyo. Encuentra tu combinación favorita en Bigger.</p>
-          <div className="hero-actions"><a className="button primary" href="#carta">Explorar la carta <Arrow /></a><a className="text-link" href="#ingredientes">Descubre cada capa <span>↗</span></a></div>
-          <div className="hero-note"><span className="note-icon">✳</span><span>Elige con antojo.<br /><strong>Disfruta a tu ritmo.</strong></span></div>
+  return (
+    <>
+      <a className="skip-link" href="#carta">
+        Saltar a la carta
+      </a>
+      <header className="header landing-header">
+        <a href="#inicio" aria-label="Caffe Bigger, inicio">
+          <Brand />
+        </a>
+        <nav aria-label="Navegación principal">
+          <a href="#carta">La carta</a>
+          <a href="#nosotros">Nosotros</a>
+          <a href="#visitanos">Visítanos</a>
+          <a href="/compras" className="staff-entry">
+            Acceso del personal
+          </a>
+        </nav>
+      </header>
+      <main className="photo-landing">
+        <section className="photo-hero" id="inicio">
+          <div className="photo-hero-copy">
+            <span className="eyebrow">BIGGER · COFFEE & SANDWICH · CURICÓ</span>
+            <h1>
+              Buen café.
+              <br />
+              Algo rico.
+              <br />
+              <em>Nos vemos aquí.</em>
+            </h1>
+            <p>
+              Cafés, sándwiches, pastelería y opciones para tu almuerzo. Tu
+              próxima pausa está en Carmen 752.
+            </p>
+            <a className="button primary" href="#carta">
+              Conoce nuestra carta <Arrow />
+            </a>
+            <a
+              className="landing-address"
+              href={map}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Carmen 752, Curicó ↗
+            </a>
+          </div>
+          <div className="photo-hero-media">
+            <img
+              src="/menu/latte-photo.jpg"
+              alt="Café latte servido en taza, imagen referencial de la carta"
+              width="1254"
+              height="1254"
+              fetchPriority="high"
+            />
+            <span>CAFÉ & BUENOS MOMENTOS</span>
+          </div>
+        </section>
+        <Menu />
+        <section className="landing-story section-wrap" id="nosotros">
+          <img
+            src="/menu/italiano-photo.jpg"
+            alt="Sándwich italiano, imagen referencial de la carta"
+            loading="lazy"
+            width="1254"
+            height="1254"
+          />
+          <div>
+            <span className="eyebrow">SOMOS BIGGER</span>
+            <h2>
+              Una pausa en
+              <br />
+              el centro de <em>Curicó.</em>
+            </h2>
+            <p>
+              En Carmen 752 compartimos café, sándwiches y algo dulce para
+              acompañar tu día. Puedes disfrutar en el local o pedir para
+              llevar.
+            </p>
+            <p>
+              Nuestra propuesta reúne una buena pausa y comida para distintos
+              momentos: un café por la mañana, un sándwich o un almuerzo al
+              paso.
+            </p>
+            <a
+              className="text-link"
+              href={contact}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Conversa con el local ↗
+            </a>
+          </div>
+        </section>
+        <section className="landing-visit section-wrap" id="visitanos">
+          <div>
+            <span className="eyebrow">TE ESPERAMOS</span>
+            <h2>
+              Pasa por <em>Bigger.</em>
+            </h2>
+            <address>
+              Carmen 752, Curicó
+              <br />
+              Región del Maule, Chile
+            </address>
+            <a
+              className="button primary"
+              href={map}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Cómo llegar <Arrow />
+            </a>
+          </div>
+          <div>
+            <h3>Horarios</h3>
+            <p>
+              Lunes a viernes
+              <br />
+              <strong>08:00 a 18:00</strong>
+            </p>
+            <small>
+              Horario referencial. Confirma con el local antes de visitarnos,
+              especialmente en festivos.
+            </small>
+            <h3>Contacto</h3>
+            <a href="tel:+56963934735">+56 9 6393 4735</a>
+            <br />
+            <a
+              className="text-link"
+              href={contact}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Escríbenos por WhatsApp ↗
+            </a>
+          </div>
+        </section>
+        <section className="landing-careers section-wrap" id="trabaja">
+          <span className="eyebrow">TRABAJA CON NOSOTROS</span>
+          <h2>
+            ¿Te gustaría ser
+            <br />
+            parte de <em>Bigger?</em>
+          </h2>
+          <p>
+            Consulta directamente al local por oportunidades y cómo presentar tu
+            currículum.
+          </p>
+          <a
+            className="button primary"
+            href={
+              contact +
+              "?text=" +
+              encodeURIComponent(
+                "Hola, quisiera consultar por oportunidades para trabajar en Bigger y cómo presentar mi currículum.",
+              )
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            Consultar al equipo <Arrow />
+          </a>
+        </section>
+      </main>
+      <footer>
+        <Brand light />
+        <p>Coffee & Sandwich · Carmen 752, Curicó.</p>
+        <a href="#inicio">Volver arriba ↑</a>
+        <div className="footer-bottom">
+          <span>© {new Date().getFullYear()} Caffe Bigger</span>
+          <a href="/compras">Acceso privado del personal ↗</a>
         </div>
-        <div className="hero-art">
-          <div className="hero-orbit" /><span className="art-caption">EL RITUAL DE UNA BUENA PAUSA</span>
-          <div className="hero-seal">HECHO PARA<br /><b>disfrutar</b><br />SIN PRISA · BIGGER</div>
-          <Hero />
-          <div className="scene-label"><span className="live-dot" /> Tú marcas el ritmo. Desliza para servir.</div>
-          <span className="scene-number">01 / EL CAFÉ</span>
-        </div>
-        <a href="#carta" className="scroll-cue">SIGUE EL ANTOJO <span>↓</span></a>
-      </div></section>
-      <div className="ticker" aria-label="Café, pastelería, sándwiches y buenos momentos"><div>{[0, 1].map(i => <span key={i} aria-hidden={i === 1}>BUEN CAFÉ <i>✳</i> ALGO DULCE <i>✳</i> UN BUEN SÁNDWICH <i>✳</i> TU MOMENTO BIGGER <i>✳</i> </span>)}</div></div>
-      <Menu onAdd={add} />
-      <Tart />
-      <section className="experience section-wrap" id="experiencia">
-        <div><span className="eyebrow">EL PLAN ES SIMPLE</span><h2>Menos vueltas.<br /><em>Más disfrutar.</em></h2><p>Descubre qué lleva tu favorito y arma una pausa a tu medida.</p></div>
-        <div className="steps"><article><span>01</span><div><h3>Déjate tentar</h3><p>Explora cafés, dulces y algo salado. Hay una pausa para cada antojo.</p></div></article><article><span>02</span><div><h3>Mira por dentro</h3><p>Conoce los ingredientes y las capas antes de elegir.</p></div></article><article><span>03</span><div><h3>Arma tu pedido</h3><p>Agrégalo a tu carrito y revisa el total y una estimación de preparación.</p></div></article></div>
-      </section>
-      <section className="closing"><span className="eyebrow">NOS GUSTAN LAS BUENAS PAUSAS</span><h2>La tuya tiene<br />sabor a <em>Bigger.</em></h2><a className="button cream" href="#carta">Encuentra tu favorito <Arrow /></a><span className="closing-flower" aria-hidden="true">✳</span></section>
-    </main>
-    <footer><Brand light /><p>Café, algo rico y un momento para ti.</p><a href="#inicio">Volver arriba ↑</a><div className="footer-bottom"><span>© {new Date().getFullYear()} Caffe Bigger</span><span>Carta Caffe Bigger · Compras del personal en /compras</span></div></footer>
-    {!cartOpen&&<button className="floating-cart" aria-label={`Ver carrito, ${count} productos, ${money(total)}`} aria-haspopup="dialog" onClick={()=>setCartOpen(true)}><Bag/><span><strong>Ver carrito <b>{count}</b></strong><small>{count?money(total):'Arma tu pedido'}</small></span><Arrow/></button>}
-    <Cart open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} setCart={setCart} />
-    <div role="status" className={`toast ${notice ? 'visible' : ''}`}><Bag/> {notice}</div>
-  </>
+      </footer>
+    </>
+  );
 }

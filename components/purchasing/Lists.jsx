@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import PriceComparison from "./PriceComparison";
 import {
   Button,
   SearchBox,
@@ -18,7 +19,7 @@ import {
   ClipboardList,
   MessageCircle,
 } from "./shared";
-import { orderCode } from "../../lib/purchasing/domain.mjs";
+import { money, orderCode } from "../../lib/purchasing/domain.mjs";
 const matching = (text, query) =>
   text
     .normalize("NFD")
@@ -58,7 +59,7 @@ export function OrdersList({
         <div>
           <span className="eyebrow">TU RUTINA, MÁS SIMPLE</span>
           <h1>
-            Pedidos a proveedores<span>.</span>
+            Mis compras<span>.</span>
           </h1>
           <p>Todo lo que necesitas pedir, en un solo lugar.</p>
         </div>
@@ -81,65 +82,7 @@ export function OrdersList({
           </Button>
         </div>
       )}
-      <section className="routine-card">
-        <div className="routine-copy">
-          <span className="eyebrow">MENOS MENSAJES DESDE CERO</span>
-          <h2>
-            Tu próxima compra
-            <br />
-            ya tiene un comienzo.
-          </h2>
-          <p>
-            Repite un pedido habitual, ajusta las cantidades
-            <br className="desktop" /> y ten el mensaje listo para tu proveedor.
-          </p>
-          <Button
-            variant="outline"
-            onClick={() => (last ? onRepeat(last) : onNew())}
-          >
-            {last ? <RotateCcw size={16} /> : <Plus size={16} />}{" "}
-            {last ? "Repetir último pedido" : "Preparar mi primer pedido"}
-            <ArrowUpRight size={16} />
-          </Button>
-        </div>
-        <div className="routine-art" aria-hidden="true">
-          <span className="orbit-ring" />
-          <div className="paper-order">
-            <div className="paper-brand">
-              <Package size={17} /> BIGGER <span>COMPRAS</span>
-            </div>
-            <div className="paper-line long" />
-            <div className="paper-line short" />
-            <div className="paper-item">
-              <span>01</span>
-              <div />
-              <b>× 4</b>
-            </div>
-            <div className="paper-item">
-              <span>02</span>
-              <div />
-              <b>× 2</b>
-            </div>
-            <div className="paper-item">
-              <span>03</span>
-              <div />
-              <b>× 3</b>
-            </div>
-            <div className="paper-foot">
-              Todo en su lugar. <span>✓</span>
-            </div>
-          </div>
-          <span className="ready-stamp">
-            <MessageCircle size={19} />
-            <span>
-              Revisa. Prepara.
-              <br />
-              <b>Comparte.</b>
-            </span>
-          </span>
-          <span className="art-spark">✳</span>
-        </div>
-      </section>
+
       <section className="section-panel">
         <div className="section-title">
           <div>
@@ -152,9 +95,10 @@ export function OrdersList({
           <div className="filter-tabs" aria-label="Filtrar pedidos">
             {[
               ["all", "Todos"],
-              ["draft", "Borradores"],
-              ["prepared", "Preparados"],
-              ["confirmed", "Confirmados"],
+              ["draft", "Pendientes por hacer"],
+              ["prepared", "Por enviar"],
+              ["confirmed", "Realizados"],
+              ["received", "Recepcionados"],
             ].map(([key, label]) => (
               <button
                 key={key}
@@ -177,7 +121,7 @@ export function OrdersList({
             <div className="table-head">
               <span>Pedido / proveedor</span>
               <span>Fecha</span>
-              <span>Productos</span>
+              <span>Total con IVA</span>
               <span>Estado</span>
               <span />
             </div>
@@ -197,10 +141,9 @@ export function OrdersList({
                 </button>
                 <span className="order-date">{formatDate(o.created_at)}</span>
                 <span className="order-products">
-                  {o.items.length}{" "}
-                  {o.items.length === 1 ? "producto" : "productos"}
+                  {o.total == null ? "Precios por completar" : money(o.total)}
                 </span>
-                <StatusBadge status={o.status} />
+                <StatusBadge status={o.status} order={o} />
                 <div className="row-actions">
                   <button
                     className="icon-btn"
@@ -456,6 +399,7 @@ export function ProductsList({
           {archived ? "Ver activos" : "Ver archivados"}
         </button>
       </div>
+      <PriceComparison data={data}/>
       <section className="section-panel product-panel">
         {visible.length ? (
           <div className="product-directory">
@@ -478,7 +422,7 @@ export function ProductsList({
                       {s?.archived ? " · Proveedor archivado" : ""}
                     </span>
                   </div>
-                  <span className="unit-pill">Por {p.unit}</span>
+                  <span className="unit-pill">{p.unit_price == null ? "Sin precio" : money(p.unit_price)} neto / {p.unit}</span>
                   <div className="row-actions">
                     <button
                       className="icon-btn"

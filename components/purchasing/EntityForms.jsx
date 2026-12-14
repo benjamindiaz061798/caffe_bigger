@@ -162,6 +162,22 @@ export function ProductForm({
           </select>
         </label>
       </div>
+      <label>
+        Precio neto por presentación · CLP <span>*</span>
+        <input
+          name="unit_price"
+          type="number"
+          min="1"
+          max="100000000"
+          step="1"
+          required
+          defaultValue={item?.unit_price ?? ""}
+          placeholder="Ej. 15000"
+        />
+        <small>
+          Sin IVA. Compara la misma presentación y unidad entre proveedores.
+        </small>
+      </label>
       <div className="info-box">
         <Plus size={18} />
         <p>

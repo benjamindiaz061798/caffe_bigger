@@ -17,7 +17,6 @@ import {
   Button,
   Package,
   ChevronRight,
-  MonitorSmartphone,
   ArrowLeft,
   CheckCircle2,
 } from "./shared";
@@ -26,7 +25,6 @@ export default function AccountAccess({
   mode,
   error,
   setError,
-  onDemo,
   onCloud,
   cloudConfigured,
 }) {
@@ -287,14 +285,6 @@ export default function AccountAccess({
                 </button>
               )}
             </div>
-          )}
-          {mode !== "setup" && (
-            <Button variant="outline" onClick={onDemo} disabled={busy}>
-              <MonitorSmartphone size={17} />
-              {mode === "failed"
-                ? "Reintentar lectura local"
-                : "Explorar demostración"}
-            </Button>
           )}
           <p className="access-hint">
             Tu información de compras pertenece a tu espacio. No se envían

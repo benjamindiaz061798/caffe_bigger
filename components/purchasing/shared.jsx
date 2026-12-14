@@ -235,17 +235,19 @@ export function SupplierAvatar({ supplier, size = "", index = 0 }) {
     </span>
   );
 }
-export function StatusBadge({ status }) {
+export function StatusBadge({ status, order }) {
   return (
     <span className={`badge ${status}`}>
       {status === "confirmed" ? <CheckCheck size={13} /> : <span />}
       {
         {
-          draft: "Borrador",
-          prepared: "Mensaje preparado",
-          confirmed: "Envío confirmado por ti",
+          draft: "Pendiente por hacer",
+          prepared: "Pendiente de envío",
+          confirmed: "Realizado",
+          received: "Recepcionado",
         }[status]
       }
+      {order && (order.received_at || order.confirmed_at) && ` el ${new Intl.DateTimeFormat("es-CL", {day:"2-digit",month:"2-digit",year:"numeric",timeZone:"America/Santiago"}).format(new Date(order.received_at || order.confirmed_at)).replaceAll("-", "/")}`}
     </span>
   );
 }

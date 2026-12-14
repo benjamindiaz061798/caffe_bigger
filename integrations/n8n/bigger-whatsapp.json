@@ -1,0 +1,114 @@
+{
+  "name": "Bigger · pedidos WhatsApp · prueba 56938604638",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bigger-purchase-whatsapp",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Pedido autorizado",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "2f6ff2a3-67d6-4489-b1fc-419c3e307e57",
+      "webhookId": "c7ae3129-86cd-4724-bc23-0b298097f488"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p=$json.body; if (!p || typeof p.test !== 'boolean' || !/^[0-9a-f-]{36}$/i.test(p.orderId) || !/^[1-9]\\d{7,14}$/.test(p.to) || typeof p.message !== 'string' || p.message.length>4096) throw new Error('Pedido inválido'); if(p.test && p.to!=='56938604638') throw new Error('Destino de prueba inválido'); return [{json:p}];"
+      },
+      "name": "Validar pedido",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "7c392844-f3e9-4f86-95b9-4acb1f6dbee6"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "COMPLETAR_PHONE_NUMBER_ID_DEL_REMITENTE",
+        "recipientPhoneNumber": "={{ $json.to }}",
+        "messageType": "text",
+        "textBody": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "name": "Enviar por WhatsApp Cloud",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "id": "9a4fe31f-342c-4890-9614-128f35e23c0a",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { messageId: $json.messages[0].id } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "name": "Confirmar aceptación Meta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ],
+      "id": "2cf57937-afa7-46f6-8316-1369ff68ca1d"
+    }
+  ],
+  "connections": {
+    "Pedido autorizado": {
+      "main": [
+        [
+          {
+            "node": "Validar pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar pedido": {
+      "main": [
+        [
+          {
+            "node": "Enviar por WhatsApp Cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar por WhatsApp Cloud": {
+      "main": [
+        [
+          {
+            "node": "Confirmar aceptación Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {}
+}

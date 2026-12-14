@@ -8,8 +8,71 @@ import {
   repeatOrder,
   messageForOrder,
   whatsappUrl,
+  calculateTotals,
+  priceValue,
+  orderStatusLabel,
 } from "../lib/purchasing/domain.mjs";
 import { demoData, readDemo, DEMO_KEY } from "../lib/purchasing/demo.mjs";
+import {
+  dispatchTarget,
+  WHATSAPP_TEST_PHONE,
+} from "../lib/purchasing/whatsapp.mjs";
+test("CLP totals round each line, include shipping in the taxable base and allow exemption", () => {
+  const lines = [
+    { quantity: 1.333, unit_price: 1501 },
+    { quantity: 2, unit_price: 4000 },
+  ];
+  const total = calculateTotals(lines, { shipping_cost: 1000, tax_rate: 19 });
+  assert.equal(total.subtotal, 10001);
+  assert.equal(total.tax_amount, 2090);
+  assert.equal(total.total, 13091);
+  assert.equal(
+    calculateTotals(lines, {
+      shipping_included: true,
+      shipping_cost: 1000,
+      tax_rate: 0,
+    }).total,
+    10001,
+  );
+  assert.equal(
+    calculateTotals([{ quantity: 1, unit_price: null }]).total,
+    null,
+  );
+  for (const value of ["", null, -1, 0, 1.5, Infinity, 100000001])
+    assert.throws(() => priceValue(value));
+  assert.throws(() => calculateTotals(lines, { shipping_cost: -1 }));
+  assert.throws(() => calculateTotals(lines, { tax_rate: 5 }));
+});
+test("catalog prices are snapshots and test WhatsApp never targets the supplier", () => {
+  const data = demoData(),
+    p = data.products[0];
+  p.unit_price = 5000;
+  const order = createOrderSnapshot(data, {
+    supplier_id: p.supplier_id,
+    lines: [{ product_id: p.id, quantity: 2 }],
+    shipping_cost: 1000,
+  });
+  p.unit_price = 7000;
+  assert.equal(order.items[0].unit_price, 5000);
+  assert.equal(order.total, 13090);
+  assert.equal(
+    dispatchTarget({ ...order, supplier_phone: "56911111111" }, true),
+    WHATSAPP_TEST_PHONE,
+  );
+  assert.equal(
+    dispatchTarget({ ...order, supplier_phone: "+56 9 1111 1111" }, false),
+    "56911111111",
+  );
+  assert.throws(() => dispatchTarget({ ...order, supplier_phone: "" }, false));
+  assert.match(
+    orderStatusLabel({
+      ...order,
+      status: "received",
+      received_at: "2026-12-12T15:00:00Z",
+    }),
+    /Recepcionado el 12\/12\/2026/,
+  );
+});
 test("presentations remain distinct from quantities and packing units", () => {
   const data = demoData(),
     p = data.products.find((p) => p.name === "Agua mineral");
