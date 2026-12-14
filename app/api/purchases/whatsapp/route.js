@@ -1,20 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
 import { messageForOrder } from "../../../../lib/purchasing/domain.mjs";
-import { dispatchTarget } from "../../../../lib/purchasing/whatsapp.mjs";
+import { dispatchTarget, whatsappConfig, acceptedMessageId } from "../../../../lib/purchasing/whatsapp.mjs";
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 export async function GET(request) {
   if (!request.headers.get("authorization")?.startsWith("Bearer "))
     return Response.json({ error: "Inicia sesión." }, { status: 401, headers });
   return Response.json(
-    {
-      configured: !!(
-        process.env.N8N_WHATSAPP_WEBHOOK_URL &&
-        process.env.N8N_WHATSAPP_WEBHOOK_SECRET &&
-        process.env.SUPABASE_SERVICE_ROLE_KEY
-      ),
-      liveEnabled: process.env.N8N_WHATSAPP_LIVE_ENABLED === "true",
-    },
+    whatsappConfig(process.env),
     { headers },
   );
 }
@@ -35,7 +28,8 @@ export async function POST(request) {
   const webhook = process.env.N8N_WHATSAPP_WEBHOOK_URL,
     secret = process.env.N8N_WHATSAPP_WEBHOOK_SECRET;
   const serverKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!webhook || !secret || !serverKey)
+  const config = whatsappConfig(process.env);
+  if (!config.configured)
     return Response.json(
       {
         error:
@@ -73,11 +67,13 @@ export async function POST(request) {
     )
       throw new Error("Pedido inválido.");
     test = input.test;
-    if (!test && process.env.N8N_WHATSAPP_LIVE_ENABLED !== "true")
+    if (!test && !config.liveEnabled)
       return Response.json(
         {
           error:
-            "El envío a proveedores está desactivado hasta completar la prueba.",
+            config.templateOnly
+              ? "Twilio está en prueba: solo permite una plantilla de ejemplo. Los pedidos reales requieren activar el servicio."
+              : "El envío a proveedores está desactivado hasta completar la prueba.",
         },
         { status: 409, headers },
       );
@@ -95,10 +91,10 @@ export async function POST(request) {
     order = result.data;
     order.items.sort((a, b) => a.position - b.position);
     const to = dispatchTarget(order, test);
-    const text =
+    const text = config.templateOnly ? undefined :
       (test ? "[PRUEBA BIGGER · NO ES UN PEDIDO REAL]\n\n" : "") +
       messageForOrder(order);
-    if (text.length > 4096)
+    if (text && text.length > (config.mode === "twilio" ? 1600 : 4096))
       return Response.json(
         {
           error:
@@ -133,18 +129,15 @@ export async function POST(request) {
           test,
           to,
           message: text,
+          mode: config.mode,
         }),
         signal: AbortSignal.timeout(20000),
       });
       const body = await response.json();
-      if (
-        response.ok &&
-        typeof body.messageId === "string" &&
-        body.messageId.startsWith("wamid.")
-      )
-        messageId = body.messageId;
+      if (response.ok)
+        messageId = acceptedMessageId(body, { mode: config.mode, orderId: order.id, test, to });
     } catch {
-      /* A timeout can occur after Meta accepted a message: never automatically resend. */
+      /* The provider may accept before a timeout: never automatically resend. */
     }
     const finished = await admin.rpc("finish_purchase_dispatch", {
       p_order_id: order.id,
@@ -159,7 +152,7 @@ export async function POST(request) {
         },
         { status: 502, headers },
       );
-    return Response.json({ messageId, test, accepted: true }, { headers });
+    return Response.json({ messageId, test, accepted: true, templateOnly: config.templateOnly }, { headers });
   } catch {
     return Response.json(
       { error: "No se pudo procesar la solicitud de WhatsApp." },

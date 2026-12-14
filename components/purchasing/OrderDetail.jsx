@@ -73,7 +73,7 @@ export default function OrderDetail({
       sending ||
       !window.confirm(
         test
-          ? `¿Enviar una prueba a ${WHATSAPP_TEST_LABEL} mediante n8n?`
+          ? `¿Enviar ${automation.templateOnly ? "una plantilla de ejemplo de Twilio (sin los productos del pedido)" : "una prueba del pedido"} a ${WHATSAPP_TEST_LABEL} mediante n8n?`
           : "¿Enviar este pedido real al WhatsApp del proveedor mediante n8n?",
       )
     )
@@ -95,7 +95,7 @@ export default function OrderDetail({
       await onSaved();
       onNotice(
         test
-          ? "Prueba aceptada por WhatsApp. Revisa el teléfono de prueba."
+          ? (result.templateOnly ? "Plantilla de ejemplo aceptada por Twilio. Revisa el teléfono. El pedido sigue sin enviarse." : "Prueba aceptada por WhatsApp. Revisa el teléfono de prueba.")
           : "Pedido aceptado por WhatsApp y registrado como realizado.",
       );
     } catch (e) {
@@ -215,6 +215,13 @@ export default function OrderDetail({
                 Destino de prueba: {WHATSAPP_TEST_LABEL}. Las pruebas no cambian
                 el estado del pedido.
               </p>
+              {automation.templateOnly && (
+                <p className="share-note">
+                  Modo de prueba de Twilio: envía una plantilla de ejemplo, sin productos,
+                  cantidades ni precios del pedido. Para automatizar pedidos personalizados
+                  falta habilitar el servicio completo. Puedes enviar el pedido manualmente.
+                </p>
+              )}
               {!automation.configured && (
                 <p className="share-note">
                   El envío automático está pendiente de activación. Puedes usar
@@ -225,15 +232,15 @@ export default function OrderDetail({
                 <Button
                   variant="outline"
                   busy={sending}
-                  disabled={busy || !automation.configured}
+                  disabled={busy || sending || !automation.configured}
                   onClick={() => send(true)}
                 >
-                  Enviar prueba con n8n
+                  {automation.templateOnly ? "Probar conexión de WhatsApp" : "Enviar prueba con n8n"}
                 </Button>
                 <Button
                   busy={sending}
                   disabled={
-                    busy || !automation.configured || !automation.liveEnabled
+                    busy || sending || !automation.configured || !automation.liveEnabled
                   }
                   onClick={() => send(false)}
                 >

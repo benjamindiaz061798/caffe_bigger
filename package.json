@@ -7,7 +7,7 @@
     "server": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/purchasing.test.mjs tests/purchasing-database.test.mjs"
+    "test": "node --test tests/purchasing.test.mjs tests/purchasing-database.test.mjs tests/whatsapp.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",

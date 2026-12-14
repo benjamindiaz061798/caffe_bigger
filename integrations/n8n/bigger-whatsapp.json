@@ -21,7 +21,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const p=$json.body; if (!p || typeof p.test !== 'boolean' || !/^[0-9a-f-]{36}$/i.test(p.orderId) || !/^[1-9]\\d{7,14}$/.test(p.to) || typeof p.message !== 'string' || p.message.length>4096) throw new Error('Pedido inválido'); if(p.test && p.to!=='56938604638') throw new Error('Destino de prueba inválido'); return [{json:p}];"
+        "jsCode": "const p=$json.body; const modes=['meta','twilio','twilio-trial']; if(!p || !modes.includes(p.mode) || typeof p.test!=='boolean' || !/^[0-9a-f-]{36}$/i.test(p.orderId) || !/^[1-9]\\d{7,14}$/.test(p.to) || p.idempotencyKey!==p.orderId+':'+(p.test?'test':'live')) throw new Error('Pedido inválido'); if(p.test && p.to!=='56938604638') throw new Error('Destino de prueba inválido'); if(p.mode==='twilio-trial'){if(!p.test) throw new Error('Trial no permite pedidos reales');} else if(typeof p.message!=='string' || !p.message.trim() || p.message.length>(p.mode==='twilio'?1600:4096)) throw new Error('Mensaje inválido'); if(p.mode!==\"meta\") throw new Error('Modo incompatible con este flujo'); return [{json:p}];"
       },
       "name": "Validar pedido",
       "type": "n8n-nodes-base.code",
@@ -54,7 +54,7 @@
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ { messageId: $json.messages[0].id } }}",
+        "responseBody": "={{ { provider:'meta', mode:'meta', messageId:$json.messages[0].id, orderId:$('Validar pedido').first().json.orderId, test:$('Validar pedido').first().json.test, to:$('Validar pedido').first().json.to } }}",
         "options": {
           "responseCode": 200
         }
